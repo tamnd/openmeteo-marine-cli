@@ -4,7 +4,7 @@ package cli
 
 import (
 	"github.com/tamnd/any-cli/kit"
-	"github.com/tamnd/marine-cli/marine"
+	"github.com/tamnd/openmeteo-marine-cli/marine"
 )
 
 // Build metadata, set via -ldflags at release time.

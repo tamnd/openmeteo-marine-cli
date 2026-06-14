@@ -1,35 +1,32 @@
 // Package marine is the library behind the marine command line:
-// the HTTP client, request shaping, and the typed data models for marine.
+// the HTTP client, request shaping, and the typed data models for the
+// Open-Meteo Marine API (marine-api.open-meteo.com).
 //
 // The Client here is the spine every command shares. It sets a real
 // User-Agent, paces requests so a busy session stays polite, and retries the
-// transient failures (429 and 5xx) that any public site throws under load.
-// Build your endpoint calls and JSON decoding on top of it.
+// transient failures (429 and 5xx) that any public API throws under load.
+// No API key is required.
 package marine
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
-	"regexp"
-	"strings"
 	"time"
 )
 
-// DefaultUserAgent identifies the client to marine. A real, honest
-// User-Agent is both polite and the thing most likely to keep you unblocked.
-const DefaultUserAgent = "marine/dev (+https://github.com/tamnd/marine-cli)"
+// DefaultUserAgent identifies the client to the Open-Meteo Marine API.
+const DefaultUserAgent = "marine/dev (+https://github.com/tamnd/openmeteo-marine-cli)"
 
-// Host is the site this client talks to, and the host the URI driver in
-// domain.go claims. The scaffold points it at marine.com; change it once you
-// know the real endpoints you want to read.
-const Host = "marine.com"
+// Host is the Open-Meteo Marine API host.
+const Host = "marine-api.open-meteo.com"
 
 // BaseURL is the root every request is built from.
 const BaseURL = "https://" + Host
 
-// Client talks to marine over HTTP.
+// Client talks to the Open-Meteo Marine API over HTTP.
 type Client struct {
 	HTTP      *http.Client
 	UserAgent string
@@ -123,78 +120,132 @@ func backoff(attempt int) time.Duration {
 	return d
 }
 
-// Page is the scaffold's one example record: a single page, addressed by the
-// path that names it on marine.com. It is a stand-in for the typed records you
-// will model from the real marine endpoints. The kit struct tags make it
-// addressable as a resource URI (see domain.go): ID is the URI id, and Body is
-// the long text `marine cat` and the Markdown export print.
-type Page struct {
-	ID    string `json:"id" kit:"id"`
-	URL   string `json:"url"`
-	Title string `json:"title,omitempty"`
-	Body  string `json:"body,omitempty" kit:"body"`
+// CurrentMarine holds the current marine conditions for a location.
+type CurrentMarine struct {
+	Latitude        float64 `kit:"id" json:"latitude"`
+	Longitude       float64 `json:"longitude"`
+	Time            string  `json:"time"`
+	WaveHeight      float64 `json:"wave_height_m"`
+	WindWaveHeight  float64 `json:"wind_wave_height_m"`
+	SwellWaveHeight float64 `json:"swell_wave_height_m"`
 }
 
-// GetPage fetches one page by its path (for example "wiki/Go") and returns it as
-// a record. The scaffold keeps a plain-text preview of the response as the body;
-// replace the parsing with the real fields once you know the endpoint's shape.
-func (c *Client) GetPage(ctx context.Context, path string) (*Page, error) {
-	path = strings.Trim(path, "/")
-	url := BaseURL + "/" + path
+// HourlyMarine holds one hourly marine forecast row.
+type HourlyMarine struct {
+	Latitude        float64 `kit:"id" json:"latitude"`
+	Longitude       float64 `json:"longitude"`
+	Time            string  `json:"time"`
+	WaveHeight      float64 `json:"wave_height_m"`
+	WaveDirection   float64 `json:"wave_direction_deg"`
+	WavePeriod      float64 `json:"wave_period_s"`
+	WindWaveHeight  float64 `json:"wind_wave_height_m"`
+	WindWaveDir     float64 `json:"wind_wave_direction_deg"`
+	SwellWaveHeight float64 `json:"swell_wave_height_m"`
+	SwellWaveDir    float64 `json:"swell_wave_direction_deg"`
+	SwellWavePeriod float64 `json:"swell_wave_period_s"`
+}
+
+// currentResponse is the raw JSON from the current conditions endpoint.
+type currentResponse struct {
+	Latitude  float64 `json:"latitude"`
+	Longitude float64 `json:"longitude"`
+	Current   struct {
+		Time            string  `json:"time"`
+		WaveHeight      float64 `json:"wave_height"`
+		WindWaveHeight  float64 `json:"wind_wave_height"`
+		SwellWaveHeight float64 `json:"swell_wave_height"`
+	} `json:"current"`
+}
+
+// hourlyResponse is the raw JSON from the hourly forecast endpoint.
+type hourlyResponse struct {
+	Latitude  float64 `json:"latitude"`
+	Longitude float64 `json:"longitude"`
+	Hourly    struct {
+		Time            []string  `json:"time"`
+		WaveHeight      []float64 `json:"wave_height"`
+		WaveDirection   []float64 `json:"wave_direction"`
+		WavePeriod      []float64 `json:"wave_period"`
+		WindWaveHeight  []float64 `json:"wind_wave_height"`
+		WindWaveDir     []float64 `json:"wind_wave_direction"`
+		SwellWaveHeight []float64 `json:"swell_wave_height"`
+		SwellWaveDir    []float64 `json:"swell_wave_direction"`
+		SwellWavePeriod []float64 `json:"swell_wave_period"`
+	} `json:"hourly"`
+}
+
+// GetCurrentMarine fetches the current marine conditions for the given coordinates.
+func (c *Client) GetCurrentMarine(ctx context.Context, lat, lon float64) (*CurrentMarine, error) {
+	url := fmt.Sprintf("%s/v1/marine?latitude=%g&longitude=%g&current=wave_height,wind_wave_height,swell_wave_height", BaseURL, lat, lon)
 	body, err := c.Get(ctx, url)
 	if err != nil {
 		return nil, err
 	}
-	return &Page{ID: path, URL: url, Title: path, Body: pageText(body)}, nil
+	var resp currentResponse
+	if err := json.Unmarshal(body, &resp); err != nil {
+		return nil, fmt.Errorf("decode current marine: %w", err)
+	}
+	return &CurrentMarine{
+		Latitude:        resp.Latitude,
+		Longitude:       resp.Longitude,
+		Time:            resp.Current.Time,
+		WaveHeight:      resp.Current.WaveHeight,
+		WindWaveHeight:  resp.Current.WindWaveHeight,
+		SwellWaveHeight: resp.Current.SwellWaveHeight,
+	}, nil
 }
 
-// PageLinks fetches a page and returns the same-host pages it links to, as page
-// stubs. It shows the member-listing pattern the URI driver relies on: every
-// stub carries enough (an id and a URL) to be addressed and followed on its own.
-func (c *Client) PageLinks(ctx context.Context, path string, limit int) ([]*Page, error) {
-	path = strings.Trim(path, "/")
-	body, err := c.Get(ctx, BaseURL+"/"+path)
+// GetForecastMarine fetches hourly marine forecast rows for the given coordinates and days.
+func (c *Client) GetForecastMarine(ctx context.Context, lat, lon float64, forecastDays, limit int) ([]*HourlyMarine, error) {
+	url := fmt.Sprintf(
+		"%s/v1/marine?latitude=%g&longitude=%g&hourly=wave_height,wave_direction,wave_period,wind_wave_height,wind_wave_direction,swell_wave_height,swell_wave_direction,swell_wave_period&forecast_days=%d",
+		BaseURL, lat, lon, forecastDays,
+	)
+	body, err := c.Get(ctx, url)
 	if err != nil {
 		return nil, err
 	}
-	var out []*Page
-	seen := map[string]bool{}
-	for _, p := range linkPaths(body) {
-		if seen[p] {
-			continue
+	var resp hourlyResponse
+	if err := json.Unmarshal(body, &resp); err != nil {
+		return nil, fmt.Errorf("decode forecast marine: %w", err)
+	}
+
+	times := resp.Hourly.Time
+	n := len(times)
+	if limit > 0 && limit < n {
+		n = limit
+	}
+
+	out := make([]*HourlyMarine, 0, n)
+	for i := 0; i < n; i++ {
+		row := &HourlyMarine{
+			Latitude:  resp.Latitude,
+			Longitude: resp.Longitude,
+			Time:      safeStr(resp.Hourly.Time, i),
 		}
-		seen[p] = true
-		out = append(out, &Page{ID: p, URL: BaseURL + "/" + p})
-		if limit > 0 && len(out) >= limit {
-			break
-		}
+		row.WaveHeight = safeF64(resp.Hourly.WaveHeight, i)
+		row.WaveDirection = safeF64(resp.Hourly.WaveDirection, i)
+		row.WavePeriod = safeF64(resp.Hourly.WavePeriod, i)
+		row.WindWaveHeight = safeF64(resp.Hourly.WindWaveHeight, i)
+		row.WindWaveDir = safeF64(resp.Hourly.WindWaveDir, i)
+		row.SwellWaveHeight = safeF64(resp.Hourly.SwellWaveHeight, i)
+		row.SwellWaveDir = safeF64(resp.Hourly.SwellWaveDir, i)
+		row.SwellWavePeriod = safeF64(resp.Hourly.SwellWavePeriod, i)
+		out = append(out, row)
 	}
 	return out, nil
 }
 
-var (
-	hrefRE = regexp.MustCompile(`href="(/[^":#?]+)"`)
-	tagRE  = regexp.MustCompile(`<[^>]+>`)
-)
-
-// linkPaths pulls the relative link targets out of an HTML response, so a list
-// op can turn each into an addressable page stub.
-func linkPaths(body []byte) []string {
-	var out []string
-	for _, m := range hrefRE.FindAllSubmatch(body, -1) {
-		if p := strings.Trim(string(m[1]), "/"); p != "" {
-			out = append(out, p)
-		}
+func safeStr(s []string, i int) string {
+	if i < len(s) {
+		return s[i]
 	}
-	return out
+	return ""
 }
 
-// pageText reduces an HTML response to a short plain-text preview, a stand-in
-// for the typed extract a real endpoint would hand you.
-func pageText(body []byte) string {
-	s := strings.Join(strings.Fields(tagRE.ReplaceAllString(string(body), " ")), " ")
-	if len(s) > 500 {
-		s = s[:500]
+func safeF64(s []float64, i int) float64 {
+	if i < len(s) {
+		return s[i]
 	}
-	return s
+	return 0
 }

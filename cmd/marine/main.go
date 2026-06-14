@@ -8,7 +8,7 @@ import (
 	"syscall"
 
 	"github.com/tamnd/any-cli/kit"
-	"github.com/tamnd/marine-cli/cli"
+	"github.com/tamnd/openmeteo-marine-cli/cli"
 )
 
 func main() {

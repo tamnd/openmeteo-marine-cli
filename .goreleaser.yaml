@@ -25,9 +25,9 @@ builds:
       - -trimpath
     ldflags:
       - -s -w
-      - -X github.com/tamnd/marine-cli/cli.Version={{ .Version }}
-      - -X github.com/tamnd/marine-cli/cli.Commit={{ .ShortCommit }}
-      - -X github.com/tamnd/marine-cli/cli.Date={{ .CommitDate }}
+      - -X github.com/tamnd/openmeteo-marine-cli/cli.Version={{ .Version }}
+      - -X github.com/tamnd/openmeteo-marine-cli/cli.Commit={{ .ShortCommit }}
+      - -X github.com/tamnd/openmeteo-marine-cli/cli.Date={{ .CommitDate }}
     mod_timestamp: "{{ .CommitTimestamp }}"
     targets:
       - linux_amd64
@@ -56,9 +56,9 @@ nfpms:
     package_name: marine
     file_name_template: "{{ .ConventionalFileName }}"
     vendor: tamnd
-    homepage: https://github.com/tamnd/marine-cli
+    homepage: https://github.com/tamnd/openmeteo-marine-cli
     maintainer: Duc-Tam Nguyen <tamnd87@gmail.com>
-    description: A command line for marine.
+    description: A command line for the Open-Meteo Marine API.
     license: Apache-2.0
     formats:
       - deb
@@ -82,9 +82,9 @@ dockers_v2:
       - linux/arm64
     labels:
       org.opencontainers.image.title: "{{ .ProjectName }}"
-      org.opencontainers.image.description: "A command line for marine."
-      org.opencontainers.image.url: "https://github.com/tamnd/marine-cli"
-      org.opencontainers.image.source: "https://github.com/tamnd/marine-cli"
+      org.opencontainers.image.description: "A command line for the Open-Meteo Marine API."
+      org.opencontainers.image.url: "https://github.com/tamnd/openmeteo-marine-cli"
+      org.opencontainers.image.source: "https://github.com/tamnd/openmeteo-marine-cli"
       org.opencontainers.image.version: "{{ .Version }}"
       org.opencontainers.image.revision: "{{ .FullCommit }}"
       org.opencontainers.image.licenses: "Apache-2.0"
@@ -96,8 +96,8 @@ homebrew_casks:
       name: homebrew-tap
       token: '{{ envOrDefault "HOMEBREW_TAP_GITHUB_TOKEN" "" }}'
     directory: Casks
-    homepage: https://github.com/tamnd/marine-cli
-    description: A command line for marine.
+    homepage: https://github.com/tamnd/openmeteo-marine-cli
+    description: A command line for the Open-Meteo Marine API.
     skip_upload: '{{ if envOrDefault "HOMEBREW_TAP_GITHUB_TOKEN" "" }}false{{ else }}true{{ end }}'
     commit_author:
       name: Duc-Tam Nguyen
@@ -108,8 +108,8 @@ scoops:
       owner: tamnd
       name: scoop-bucket
       token: '{{ envOrDefault "SCOOP_BUCKET_GITHUB_TOKEN" "" }}'
-    homepage: https://github.com/tamnd/marine-cli
-    description: A command line for marine.
+    homepage: https://github.com/tamnd/openmeteo-marine-cli
+    description: A command line for the Open-Meteo Marine API.
     license: Apache-2.0
     skip_upload: '{{ if envOrDefault "SCOOP_BUCKET_GITHUB_TOKEN" "" }}false{{ else }}true{{ end }}'
     commit_author:
@@ -168,6 +168,6 @@ changelog:
 release:
   github:
     owner: tamnd
-    name: marine-cli
+    name: openmeteo-marine-cli
   draft: false
   prerelease: auto
